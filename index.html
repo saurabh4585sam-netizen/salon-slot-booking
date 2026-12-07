@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Royal Cut Salon - Slot Booking</title>
+  <meta name="theme-color" content="#111827" />
+  <link rel="manifest" href="manifest.json" />
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen">
+  <div class="max-w-xl mx-auto p-4 pb-16">
+    <!-- Top Bar -->
+    <div class="bg-gray-900 text-white rounded-2xl p-4 shadow flex items-center justify-between mb-4">
+      <div>
+        <h1 id="salonTitle" class="text-xl font-bold">Royal Cut Salon</h1>
+        <p class="text-xs text-gray-300">Fast Slot Booking & Owner Panel</p>
+      </div>
+      <button
+        onclick="toggleMode()"
+        id="modeBtn"
+        class="bg-amber-400 text-gray-950 font-semibold text-xs px-3 py-2 rounded-xl"
+      >
+        Owner Login
+      </button>
+    </div>
+
+    <!-- CUSTOMER BOOKING VIEW -->
+    <div id="customerView" class="bg-white rounded-2xl p-5 shadow space-y-4">
+      <h2 class="text-lg font-bold text-gray-800">Book Your Appointment</h2>
+
+      <div>
+        <label class="block text-sm font-medium mb-1">Select Service</label>
+        <select id="serviceSelect" class="w-full border rounded-xl p-3 bg-slate-50"></select>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-sm font-medium mb-1">Select Date</label>
+          <input type="date" id="bookingDate" onchange="renderSlots()" class="w-full border rounded-xl p-3 bg-slate-50" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Your Name</label>
+          <input type="text" id="custName" placeholder="Enter your name" class="w-full border rounded-xl p-3 bg-slate-50" />
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium mb-1">Phone Number (10 digits)</label>
+        <input type="tel" id="custPhone" maxlength="10" placeholder="98XXXXXXXX" class="w-full border rounded-xl p-3 bg-slate-50" />
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium mb-2">Select Time Slot</label>
+        <div id="slotsContainer" class="grid grid-cols-3 gap-2"></div>
+        <p class="text-xs text-gray-500 mt-1">Booked slots are disabled automatically.</p>
+      </div>
+
+      <button
+        onclick="bookSlot()"
+        class="w-full bg-gray-900 hover:bg-gray-800 text-white font-semibold py-3 rounded-xl transition"
+      >
+        Confirm Booking
+      </button>
+
+      <!-- Confirmation Box -->
+      <div id="confirmBox" class="hidden bg-emerald-50 border border-emerald-200 rounded-xl p-4 space-y-2">
+        <p class="font-bold text-emerald-800 text-sm">Booking Confirmed!</p>
+        <p id="confirmDetails" class="text-sm text-emerald-900"></p>
+        <a
+          id="waLink"
+          target="_blank"
+          class="inline-block bg-emerald-600 text-white text-xs font-semibold px-4 py-2 rounded-lg"
+        >
+          Send WhatsApp Reminder
+        </a>
+      </div>
+    </div>
+
+    <!-- OWNER LOGIN MODAL / BOX -->
+    <div id="ownerLoginBox" class="hidden bg-white rounded-2xl p-5 shadow space-y-4">
+      <h2 class="text-lg font-bold">Salon Owner Login</h2>
+      <p class="text-xs text-gray-500">Default PIN: 1234 (you can change it inside the code)</p>
+      <input type="password" id="ownerPinInput" placeholder="Enter Owner PIN" class="w-full border rounded-xl p-3 bg-slate-50" />
+      <div class="flex gap-2">
+        <button onclick="loginOwner()" class="flex-1 bg-gray-900 text-white font-semibold py-2.5 rounded-xl">
+          Login
+        </button>
+        <button onclick="showCustomerView()" class="px-4 py-2.5 border rounded-xl text-sm">
+          Back
+        </button>
+      </div>
+    </div>
+
+    <!-- OWNER DASHBOARD -->
+    <div id="ownerDashboard" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl p-5 shadow space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-lg font-bold">Owner Dashboard</h2>
+          <button onclick="logoutOwner()" class="text-xs text-red-600 font-semibold">Logout</button>
+        </div>
+
+        <!-- Add Service -->
+        <div class="border-t pt-3">
+          <p class="text-sm font-semibold mb-2">Add New Service</p>
+          <div class="flex gap-2">
+            <input type="text" id="newServiceName" placeholder="Service name" class="flex-1 border rounded-xl p-2.5 text-sm" />
+            <input type="number" id="newServicePrice" placeholder="₹ Price" class="w-24 border rounded-xl p-2.5 text-sm" />
+            <button onclick="addService()" class="bg-amber-400 text-gray-950 font-semibold px-3 rounded-xl text-sm">
+              Add
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Filter + Bookings List -->
+      <div class="bg-white rounded-2xl p-5 shadow space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="font-bold text-base">Bookings List</h3>
+          <select id="statusFilter" onchange="renderBookings()" class="border rounded-xl px-3 py-1.5 text-sm">
+            <option value="ALL">All</option>
+            <option value="Booked">Booked</option>
+            <option value="Completed">Completed</option>
+            <option value="Cancelled">Cancelled</option>
+          </select>
+        </div>
+        <div id="bookingsList" class="space-y-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const OWNER_PIN = "1234";
+    const TIME_SLOTS = [
+      "09:00 AM", "10:00 AM", "11:00 AM",
+      "12:00 PM", "02:00 PM", "03:00 PM",
+      "04:00 PM", "05:00 PM", "06:00 PM"
+    ];
+
+    const DEFAULT_SERVICES = [
+      { name: "Haircut", price: 120 },
+      { name: "Beard Trim", price: 70 },
+      { name: "Facial", price: 450 },
+      { name: "Hair Spa", price: 600 }
+    ];
+
+    let selectedSlot = "";
+    let isOwnerLoggedIn = false;
+
+    function getServices() {
+      const saved = localStorage.getItem("salon_services");
+      if (saved) return JSON.parse(saved);
+      localStorage.setItem("salon_services", JSON.stringify(DEFAULT_SERVICES));
+      return DEFAULT_SERVICES;
+    }
+
+    function saveServices(list) {
+      localStorage.setItem("salon_services", JSON.stringify(list));
+    }
+
+    function getBookings() {
+      return JSON.parse(localStorage.getItem("salon_bookings") || "[]");
+    }
+
+    function saveBookings(list) {
+      localStorage.setItem("salon_bookings", JSON.stringify(list));
+    }
+
+    function initDate() {
+      const today = new Date().toISOString().split("T")[0];
+      const dateInput = document.getElementById("bookingDate");
+      dateInput.min = today;
+      dateInput.value = today;
+    }
+
+    function renderServices() {
+      const select = document.getElementById("serviceSelect");
+      const services = getServices();
+      select.innerHTML = services
+        .map((s) => `<option value="${s.name} (₹${s.price})">${s.name} - ₹${s.price}</option>`)
+        .join("");
+    }
+
+    function renderSlots() {
+      const date = document.getElementById("bookingDate").value;
+      const bookings = getBookings();
+      const bookedSlots = bookings
+        .filter((b) => b.date === date && b.status !== "Cancelled")
+        .map((b) => b.slot);
+
+      selectedSlot = "";
+      const container = document.getElementById("slotsContainer");
+      container.innerHTML = TIME_SLOTS.map((slot) => {
+        const isBooked = bookedSlots.includes(slot);
+        if (isBooked) {
+          return `<button type="button" disabled class="py-2 px-2 rounded-xl text-xs font-medium bg-red-100 text-red-500 cursor-not-allowed">${slot}<br>Booked</button>`;
+        }
+        return `<button type="button" onclick="selectSlot(this, '${slot}')" class="slot-btn py-2 px-2 rounded-xl text-xs font-medium bg-slate-100 hover:bg-amber-100 border">${slot}</button>`;
+      }).join("");
+    }
+
+    function selectSlot(btn, slot) {
+      selectedSlot = slot;
+      document.querySelectorAll(".slot-btn").forEach((el) => {
+        el.classList.remove("bg-gray-900", "text-white", "border-gray-900");
+        el.classList.add("bg-slate-100");
+      });
+      btn.classList.remove("bg-slate-100");
+      btn.classList.add("bg-gray-900", "text-white", "border-gray-900");
+    }
+
+    function bookSlot() {
+      const service = document.getElementById("serviceSelect").value;
+      const date = document.getElementById("bookingDate").value;
+      const name = document.getElementById("custName").value.trim();
+      const phone = document.getElementById("custPhone").value.trim();
+
+      if (!name || phone.length < 10 || !date || !selectedSlot) {
+        alert("Please fill Name, 10-digit Phone, Date, and select an available Time Slot.");
+        return;
+      }
+
+      const bookings = getBookings();
+      const duplicate = bookings.some((b) => b.date === date && b.slot === selectedSlot && b.status !== "Cancelled");
+      if (duplicate) {
+        alert("This slot was just booked. Please choose another slot.");
+        renderSlots();
+        return;
+      }
+
+      const newBooking = {
+        id: Date.now(),
+        name,
+        phone,
+        service,
+        date,
+        slot: selectedSlot,
+        status: "Booked"
+      };
+
+      bookings.unshift(newBooking);
+      saveBookings(bookings);
+
+      const msg = `Hello ${name}, your appointment at Royal Cut Salon for ${service} on ${date} at ${selectedSlot} is confirmed.`;
+      document.getElementById("confirmDetails").innerText = `${name} (${phone}) — ${service} on ${date} at ${selectedSlot}`;
+      document.getElementById("waLink").href = `https://wa.me/91${phone}?text=${encodeURIComponent(msg)}`;
+      document.getElementById("confirmBox").classList.remove("hidden");
+
+      document.getElementById("custName").value = "";
+      document.getElementById("custPhone").value = "";
+      renderSlots();
+      renderBookings();
+    }
+
+    function toggleMode() {
+      if (isOwnerLoggedIn) {
+        showOwnerDashboard();
+      } else {
+        document.getElementById("customerView").classList.add("hidden");
+        document.getElementById("ownerDashboard").classList.add("hidden");
+        document.getElementById("ownerLoginBox").classList.remove("hidden");
+      }
+    }
+
+    function showCustomerView() {
+      document.getElementById("ownerLoginBox").classList.add("hidden");
+      document.getElementById("ownerDashboard").classList.add("hidden");
+      document.getElementById("customerView").classList.remove("hidden");
+      document.getElementById("modeBtn").innerText = isOwnerLoggedIn ? "Owner Panel" : "Owner Login";
+    }
+
+    function loginOwner() {
+      const pin = document.getElementById("ownerPinInput").value.trim();
+      if (pin === OWNER_PIN) {
+        isOwnerLoggedIn = true;
+        document.getElementById("ownerPinInput").value = "";
+        showOwnerDashboard();
+      } else {
+        alert("Wrong PIN! Default PIN is 1234.");
+      }
+    }
+
+    function showOwnerDashboard() {
+      document.getElementById("customerView").classList.add("hidden");
+      document.getElementById("ownerLoginBox").classList.add("hidden");
+      document.getElementById("ownerDashboard").classList.remove("hidden");
+      document.getElementById("modeBtn").innerText = "Customer View";
+      renderBookings();
+    }
+
+    function logoutOwner() {
+      isOwnerLoggedIn = false;
+      showCustomerView();
+    }
+
+    function addService() {
+      const name = document.getElementById("newServiceName").value.trim();
+      const price = Number(document.getElementById("newServicePrice").value);
+      if (!name || !price) {
+        alert("Enter service name and price.");
+        return;
+      }
+      const list = getServices();
+      list.push({ name, price });
+      saveServices(list);
+      document.getElementById("newServiceName").value = "";
+      document.getElementById("newServicePrice").value = "";
+      renderServices();
+      alert("Service added!");
+    }
+
+    function updateStatus(id, status) {
+      const list = getBookings().map((b) => (b.id === id ? { ...b, status } : b));
+      saveBookings(list);
+      renderSlots();
+      renderBookings();
+    }
+
+    function deleteBooking(id) {
+      const list = getBookings().filter((b) => b.id !== id);
+      saveBookings(list);
+      renderSlots();
+      renderBookings();
+    }
+
+    function renderBookings() {
+      const filter = document.getElementById("statusFilter").value;
+      const list = getBookings().filter((b) => filter === "ALL" || b.status === filter);
+      const container = document.getElementById("bookingsList");
+
+      if (!list.length) {
+        container.innerHTML = `<p class="text-sm text-gray-500">No bookings found.</p>`;
+        return;
+      }
+
+      container.innerHTML = list.map((b) => `
+        <div class="border rounded-xl p-3 flex flex-col gap-2">
+          <div class="flex justify-between items-start">
+            <div>
+              <p class="font-bold text-sm">${b.name} <span class="font-normal text-gray-500">(${b.phone})</span></p>
+              <p class="text-xs text-gray-700">${b.service} • ${b.date} • <b>${b.slot}</b></p>
+            </div>
+            <span class="text-xs px-2 py-1 rounded-lg bg-slate-100 font-semibold">${b.status}</span>
+          </div>
+          <div class="flex gap-2 text-xs">
+            <button onclick="updateStatus(${b.id}, 'Completed')" class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-semibold">Complete</button>
+            <button onclick="updateStatus(${b.id}, 'Cancelled')" class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 font-semibold">Cancel</button>
+            <button onclick="deleteBooking(${b.id})" class="px-2.5 py-1 rounded-lg bg-red-100 text-red-700 font-semibold ml-auto">Delete</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+
+    initDate();
+    renderServices();
+    renderSlots();
+    renderBookings();
+  </script>
+</body>
+</html>
