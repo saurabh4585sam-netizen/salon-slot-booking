@@ -14,7 +14,7 @@
     <div class="bg-gray-900 text-white rounded-2xl p-4 shadow flex items-center justify-between gap-2 mb-4">
       <div>
         <h1 id="salonTitle" class="text-xl font-bold">Royal Cut Salon</h1>
-        <p class="text-xs text-gray-300">Fast Slot Booking & Owner Panel</p>
+        <p class="text-xs text-gray-300">Fast Slot Booking • ₹5 Booking Fee</p>
       </div>
       <button
         onclick="toggleMode()"
@@ -27,7 +27,12 @@
 
     <!-- CUSTOMER BOOKING VIEW -->
     <div id="customerView" class="bg-white rounded-2xl p-5 shadow space-y-4">
-      <h2 class="text-lg font-bold text-gray-800">Book Your Appointment</h2>
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-bold text-gray-800">Book Your Appointment</h2>
+        <span class="text-xs font-semibold bg-amber-100 text-amber-900 px-2.5 py-1 rounded-lg">
+          Booking Fee: ₹5
+        </span>
+      </div>
 
       <div>
         <label class="block text-sm font-medium mb-1">Select Service</label>
@@ -56,24 +61,64 @@
         <p class="text-xs text-gray-500 mt-1">Booked slots are disabled automatically.</p>
       </div>
 
+      <div class="bg-slate-50 border rounded-xl p-3 flex items-center justify-between text-sm">
+        <span class="text-gray-600">Slot Booking Charge (Razorpay)</span>
+        <span class="font-bold text-gray-900">₹5</span>
+      </div>
+
       <button
-        onclick="bookSlot()"
+        onclick="startBookingPayment()"
         class="w-full bg-gray-900 hover:bg-gray-800 text-white font-semibold py-3 rounded-xl transition"
       >
-        Confirm Booking
+        Pay ₹5 & Confirm Booking
       </button>
 
       <!-- Confirmation Box -->
-      <div id="confirmBox" class="hidden bg-emerald-50 border border-emerald-200 rounded-xl p-4 space-y-2">
-        <p class="font-bold text-emerald-800 text-sm">Booking Confirmed!</p>
+      <div id="confirmBox" class="hidden bg-emerald-50 border border-emerald-200 rounded-xl p-4 space-y-1">
+        <p class="font-bold text-emerald-800 text-sm">Payment Received (₹5) & Booking Confirmed!</p>
         <p id="confirmDetails" class="text-sm text-emerald-900"></p>
+      </div>
+    </div>
+
+    <!-- RAZORPAY PAYMENT STEP BOX -->
+    <div id="paymentBox" class="hidden bg-white rounded-2xl p-5 shadow space-y-4 border-2 border-indigo-200">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-bold text-gray-900">Razorpay Checkout (₹5)</h2>
+        <span class="text-xs font-bold bg-indigo-100 text-indigo-800 px-2.5 py-1 rounded-lg">₹5.00</span>
+      </div>
+
+      <p id="paymentSummary" class="text-sm text-gray-700 bg-slate-50 p-3 rounded-xl border"></p>
+
+      <div id="razorpayLinkArea" class="hidden space-y-2">
+        <p class="text-xs text-gray-600">
+          Step 1: Neeche diye gaye button se Razorpay Payment Page open karke ₹5 pay karein.
+        </p>
         <a
-          id="waLink"
+          id="razorpayExternalLink"
+          href="#"
           target="_blank"
-          class="inline-block bg-emerald-600 text-white text-xs font-semibold px-4 py-2 rounded-lg"
+          class="block text-center w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-xl text-sm"
         >
-          Send WhatsApp Reminder
+          Open Razorpay Payment Page (₹5)
         </a>
+        <p class="text-xs text-gray-500">
+          Step 2: Payment complete karne ke baad wapas aakar neeche "I Have Paid ₹5" dabao.
+        </p>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-2 pt-1">
+        <button
+          onclick="completePaymentAndBook()"
+          class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl text-sm"
+        >
+          I Have Paid ₹5 (Confirm Slot)
+        </button>
+        <button
+          onclick="cancelPayment()"
+          class="px-4 py-2.5 border rounded-xl text-sm font-medium text-gray-700"
+        >
+          Cancel
+        </button>
       </div>
     </div>
 
@@ -100,7 +145,7 @@
           <button onclick="logoutOwner()" class="text-xs text-red-600 font-semibold">Logout</button>
         </div>
 
-        <!-- Add Service (Mobile Friendly Layout) -->
+        <!-- Add Service -->
         <div class="border-t pt-3">
           <p class="text-sm font-semibold mb-2">Add New Service</p>
           <div class="flex flex-wrap items-center gap-2">
@@ -145,6 +190,10 @@
 
   <script>
     const OWNER_PIN = "1234";
+    const BOOKING_FEE = 5;
+    // Yahan apna ₹5 Razorpay Payment Link daalein, jaise: "https://rzp.io/l/your-link"
+    const RAZORPAY_PAYMENT_LINK = "";
+
     const TIME_SLOTS = [
       "09:00 AM", "10:00 AM", "11:00 AM",
       "12:00 PM", "02:00 PM", "03:00 PM",
@@ -160,6 +209,7 @@
 
     let selectedSlot = "";
     let isOwnerLoggedIn = false;
+    let pendingBooking = null;
 
     function getServices() {
       const saved = localStorage.getItem("salon_services");
@@ -223,7 +273,7 @@
       btn.classList.add("bg-gray-900", "text-white", "border-gray-900");
     }
 
-    function bookSlot() {
+    function startBookingPayment() {
       const service = document.getElementById("serviceSelect").value;
       const date = document.getElementById("bookingDate").value;
       const name = document.getElementById("custName").value.trim();
@@ -242,28 +292,74 @@
         return;
       }
 
-      const newBooking = {
+      pendingBooking = {
         id: Date.now(),
         name,
         phone,
         service,
         date,
         slot: selectedSlot,
+        feePaid: BOOKING_FEE,
         status: "Booked"
       };
 
-      bookings.unshift(newBooking);
+      document.getElementById("paymentSummary").innerHTML = `
+        <b>Customer:</b> ${name} (${phone})<br>
+        <b>Service:</b> ${service}<br>
+        <b>Date & Slot:</b> ${date} at <b>${selectedSlot}</b><br>
+        <b>Booking Fee:</b> ₹${BOOKING_FEE}
+      `;
+
+      const linkArea = document.getElementById("razorpayLinkArea");
+      const extLink = document.getElementById("razorpayExternalLink");
+
+      if (RAZORPAY_PAYMENT_LINK && RAZORPAY_PAYMENT_LINK.startsWith("http")) {
+        extLink.href = RAZORPAY_PAYMENT_LINK;
+        linkArea.classList.remove("hidden");
+      } else {
+        linkArea.classList.add("hidden");
+      }
+
+      document.getElementById("customerView").classList.add("hidden");
+      document.getElementById("paymentBox").classList.remove("hidden");
+    }
+
+    function completePaymentAndBook() {
+      if (!pendingBooking) return;
+
+      const bookings = getBookings();
+      const duplicate = bookings.some(
+        (b) => b.date === pendingBooking.date && b.slot === pendingBooking.slot && b.status !== "Cancelled"
+      );
+      if (duplicate) {
+        alert("Sorry, this slot was just taken.");
+        cancelPayment();
+        renderSlots();
+        return;
+      }
+
+      bookings.unshift(pendingBooking);
       saveBookings(bookings);
 
-      const msg = `Hello ${name}, your appointment at Royal Cut Salon for ${service} on ${date} at ${selectedSlot} is confirmed.`;
-      document.getElementById("confirmDetails").innerText = `${name} (${phone}) — ${service} on ${date} at ${selectedSlot}`;
-      document.getElementById("waLink").href = `https://wa.me/91${phone}?text=${encodeURIComponent(msg)}`;
+      document.getElementById("confirmDetails").innerText =
+        `${pendingBooking.name} (${pendingBooking.phone}) — ${pendingBooking.service} on ${pendingBooking.date} at ${pendingBooking.slot} (₹${BOOKING_FEE} paid)`;
       document.getElementById("confirmBox").classList.remove("hidden");
 
       document.getElementById("custName").value = "";
       document.getElementById("custPhone").value = "";
+      pendingBooking = null;
+
+      document.getElementById("paymentBox").classList.add("hidden");
+      document.getElementById("customerView").classList.remove("hidden");
+
       renderSlots();
       renderBookings();
+    }
+
+    function cancelPayment() {
+      pendingBooking = null;
+      document.getElementById("paymentBox").classList.add("hidden");
+      document.getElementById("customerView").classList.remove("hidden");
     }
 
     function toggleMode() {
@@ -271,6 +367,7 @@
         showOwnerDashboard();
       } else {
         document.getElementById("customerView").classList.add("hidden");
+        document.getElementById("paymentBox").classList.add("hidden");
         document.getElementById("ownerDashboard").classList.add("hidden");
         document.getElementById("ownerLoginBox").classList.remove("hidden");
       }
@@ -278,6 +375,7 @@
 
     function showCustomerView() {
       document.getElementById("ownerLoginBox").classList.add("hidden");
+      document.getElementById("paymentBox").classList.add("hidden");
       document.getElementById("ownerDashboard").classList.add("hidden");
       document.getElementById("customerView").classList.remove("hidden");
       document.getElementById("modeBtn").innerText = isOwnerLoggedIn ? "Owner Panel" : "Owner Login";
@@ -296,6 +394,7 @@
 
     function showOwnerDashboard() {
       document.getElementById("customerView").classList.add("hidden");
+      document.getElementById("paymentBox").classList.add("hidden");
       document.getElementById("ownerLoginBox").classList.add("hidden");
       document.getElementById("ownerDashboard").classList.remove("hidden");
       document.getElementById("modeBtn").innerText = "Customer View";
@@ -353,6 +452,7 @@
             <div>
               <p class="font-bold text-sm">${b.name} <span class="font-normal text-gray-500">(${b.phone})</span></p>
               <p class="text-xs text-gray-700">${b.service} • ${b.date} • <b>${b.slot}</b></p>
+              <p class="text-xs text-emerald-700 font-medium">Fee Paid: ₹${b.feePaid || 5}</p>
             </div>
             <span class="text-xs px-2 py-1 rounded-lg bg-slate-100 font-semibold">${b.status}</span>
           </div>
